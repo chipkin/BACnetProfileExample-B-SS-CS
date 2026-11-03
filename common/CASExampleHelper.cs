@@ -130,6 +130,13 @@ namespace BACnetProfileExampleBSSCS.Common
         /// NETWORK_PORT_INSTANCE, 1).</param>
         public static unsafe void RegisterCommonCallbacks(SimpleUDP udp, uint networkPortInstance)
         {
+            // The last peer that sent to this socket from a UDP port other than
+            // the bound one (for example a test tool on this same PC, which cannot
+            // share our port). See the send callback below.
+            object peerLock = new object();
+            string peerIp = null;
+            int peerPort = 0;
+
             receiveDelegate = (byte* message, ushort maxMessageLength,
                                 byte* sourceConnectionString, byte* sourceConnectionStringLength,
                                 byte* destinationConnectionString, byte* destinationConnectionStringLength,
@@ -156,6 +163,18 @@ namespace BACnetProfileExampleBSSCS.Common
                     return (ushort)0;
                 }
                 Marshal.Copy(datagram.Message, 0, (IntPtr)message, datagram.Message.Length);
+                // A BACnet/IP broadcast reaches only the bound UDP port, so a tool on
+                // this host on another port would never hear the answer to its
+                // Who-Is. Remember the last such peer; the send callback also
+                // unicasts to it.
+                if (datagram.FromPort != udp.Port)
+                {
+                    lock (peerLock)
+                    {
+                        peerIp = datagram.FromIp;
+                        peerPort = datagram.FromPort;
+                    }
+                }
                 // 6-byte IPv4 connection string: 4 IP octets, then the port BIG-endian.
                 string[] octets = datagram.FromIp.Split('.');
                 sourceConnectionString[0] = byte.Parse(octets[0]);
@@ -188,8 +207,10 @@ namespace BACnetProfileExampleBSSCS.Common
             {
                 string toIp;
                 int toPort;
+                bool stringless = false;
                 if (connectionString == null || connectionStringLength == 0)
                 {
+                    stringless = true;
                     toIp = local.Broadcast;
                     toPort = boundPort;
                 }
@@ -210,6 +231,26 @@ namespace BACnetProfileExampleBSSCS.Common
                 byte[] buffer = new byte[messageLength];
                 Marshal.Copy((IntPtr)message, buffer, 0, messageLength);
                 udp.Send(buffer, toIp, toPort);
+                // Stack 6.x (1e7dffe2b) leaves the address of a broadcast it chooses
+                // itself (the I-Am answering a Who-Is, I-Have, I-Am-Router-To-Network,
+                // Network-Number-Is) to the host, and it went to the subnet broadcast
+                // above. That reaches only the bound UDP port, so also send the same
+                // frame unicast to the last peer that was on another port. (This
+                // helper prints no TX line, so there is nothing to log.)
+                if (stringless)
+                {
+                    string toPeerIp;
+                    int toPeerPort;
+                    lock (peerLock)
+                    {
+                        toPeerIp = peerIp;
+                        toPeerPort = peerPort;
+                    }
+                    if (toPeerIp != null)
+                    {
+                        udp.Send(buffer, toPeerIp, toPeerPort);
+                    }
+                }
                 return messageLength;
             };
             CASBACnetStackAdapter.BACnetStack_RegisterCallbackSendMessageForPort(sendDelegate);

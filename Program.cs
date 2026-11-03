@@ -92,7 +92,7 @@ namespace BACnetProfileExampleBSSCS
         // 1. Example + device configuration
         // -------------------------------------------------------------------
         private const string APP_NAME = "BACnet B-SS (Smart Sensor) Example - C#";
-        private const string APP_VERSION = "1.2.0";
+        private const string APP_VERSION = "1.2.1";
 
         // The device instance. BACnet requires this to be configurable, so it
         // defaults to 389001 and can be overridden on the command line with
