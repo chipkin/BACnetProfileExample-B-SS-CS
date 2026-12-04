@@ -76,7 +76,7 @@ windows-x64-dll`, `cmake --build --preset windows-x64-dll-release`, `cmake
 `linux-x64-release-shared` preset on Linux) - a customer-interface build,
 never the test-tool library. The stack no longer has `projects/msvs/` or
 `projects/linux/` (removed before `6.x` @ `29b83de6`). See README.md for the
-exact commands. `cmake --install` puts the library in the submodule's `bin/`;
+exact commands. `cmake --install` puts the library in the submodule's `dist/`;
 the `.csproj` copies it from there into the
 build output when it exists there. Do not try to fold that into the `.csproj` as a
 pre-build target unless you also make it a no-op when the DLL/.so is already

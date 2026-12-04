@@ -218,7 +218,7 @@ The C# adapter's P/Invoke declarations resolve
 `CASBACnetStack_x64_Release.dll` (Windows) / `libCASBACnetStack_x64_Release.so`
 (Linux) from the process's own directory (or the system library search path)
 at run time - there is no bundled copy and no NuGet package. **Build it yourself
-from the stack submodule**: it lands in `submodules/cas-bacnet-stack/bin/`, and
+from the stack submodule**: it lands in `submodules/cas-bacnet-stack/dist/`, and
 `dotnet build` copies it from there into this project's build output.
 
 **The stack library is never committed to this repository and never released.**
@@ -271,7 +271,7 @@ in the submodule; its README's "Building and testing" and AGENTS.md
 "Building" list the presets). Each preset builds into
 `submodules/cas-bacnet-stack/build-<preset>/` (ignored by the stack's own
 `.gitignore`), and `cmake --install build-<preset>` copies the library into
-the submodule's `bin/`, under exactly the name the adapter loads. It is a
+the submodule's `dist/`, under exactly the name the adapter loads. It is a
 customer-interface build (no test-tool exports; `CASBACNET_LIBRARY_TESTTOOL`
 is off by default). Run the commands from the submodule's folder, because
 `cmake --preset` reads `CMakePresets.json` from the current directory.
@@ -284,10 +284,10 @@ Visual Studio 2022). PowerShell or a Developer Prompt:
 cd submodules\cas-bacnet-stack
 cmake --preset windows-x64-dll
 cmake --build --preset windows-x64-dll-release
-cmake --install build-windows-x64-dll --config Release   # -> bin\CASBACnetStack_x64_Release.dll
+cmake --install build-windows-x64-dll --config Release   # -> dist\CASBACnetStack_x64_Release.dll
 cd ..\..
 
-dotnet build -c Release   # copies submodules\cas-bacnet-stack\bin\CASBACnetStack_x64_Release.dll next to the .exe
+dotnet build -c Release   # copies submodules\cas-bacnet-stack\dist\CASBACnetStack_x64_Release.dll next to the .exe
 ```
 
 The install step copies the DLL only: its import library has the stack's
@@ -299,14 +299,14 @@ static-library name and stays in the build tree.
 cd submodules/cas-bacnet-stack
 cmake --preset linux-x64-release-shared
 cmake --build --preset linux-x64-release-shared
-cmake --install build-linux-x64-release-shared   # -> bin/libCASBACnetStack_x64_Release.so
+cmake --install build-linux-x64-release-shared   # -> dist/libCASBACnetStack_x64_Release.so
 cd ../..
 
 dotnet build -c Release   # copies it next to the executable
 ```
 
 The `.csproj` copies the DLL (or `libCASBACnetStack_x64_Release.so`) from the
-submodule's `bin/` into the build output whenever it exists there, so build the
+submodule's `dist/` into the build output whenever it exists there, so build the
 native library first and `dotnet build` second. Either way it lands in the
 same directory as `BACnetProfileExampleBSSCS.dll`/`.exe`
 (`bin/Release/net8.0/`, gitignored) - the .NET native-library resolver looks
