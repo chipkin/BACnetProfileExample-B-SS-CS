@@ -60,13 +60,13 @@
     <!-- The native CAS BACnet Stack library the adapter P/Invokes, copied next to the build
          output when it has been built (README "Build the native CAS BACnet Stack library":
          the stack's CMake DLL preset, then "cmake [double-dash]install build-<preset>", writes it to the
-         submodule's bin/). Absent = nothing copied. The copy lands only in the gitignored
+         submodule's dist/). Absent = nothing copied. The copy lands only in the gitignored
          build output (bin/); the stack binary is never committed or released. -->
-    <None Include="submodules/cas-bacnet-stack/bin/CASBACnetStack_x64_Release.dll"
-          Condition="Exists('submodules/cas-bacnet-stack/bin/CASBACnetStack_x64_Release.dll')"
+    <None Include="submodules/cas-bacnet-stack/dist/CASBACnetStack_x64_Release.dll"
+          Condition="Exists('submodules/cas-bacnet-stack/dist/CASBACnetStack_x64_Release.dll')"
           Link="CASBACnetStack_x64_Release.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Visible="false" />
-    <None Include="submodules/cas-bacnet-stack/bin/libCASBACnetStack_x64_Release.so"
-          Condition="Exists('submodules/cas-bacnet-stack/bin/libCASBACnetStack_x64_Release.so')"
+    <None Include="submodules/cas-bacnet-stack/dist/libCASBACnetStack_x64_Release.so"
+          Condition="Exists('submodules/cas-bacnet-stack/dist/libCASBACnetStack_x64_Release.so')"
           Link="libCASBACnetStack_x64_Release.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Visible="false" />
   </ItemGroup>
 
