@@ -8,7 +8,8 @@ Guidance for AI coding agents working in this repository. See
 
 A **tutorial** C#/.NET example that implements the BACnet **B-SS** (Smart
 Sensor) profile using the CAS BACnet Stack's C# P/Invoke adapter: a complete
-minimal, **read-only** BACnet/IP device (DS-RP-B, DM-DDB-B, DM-DOB-B) whose
+minimal, **read-only** BACnet/IP device (DS-RP-B, DM-DDB-B, DM-DOB-B, plus
+DM-DCC-B as a marked extra) whose
 readings follow a sensor **simulation**, which can fail one way (a broken
 sensor wire -> Reliability `open-loop`, Status_Flags FAULT). It is a
 **faithful port** of `BACnetProfileExample-B-SS-CPP` (branch
@@ -27,10 +28,11 @@ copy-paste. Favour clarity over cleverness.
 
 This repository is self-contained:
 
-- `Program.cs` - the whole application, four numbered sections (§1
-  configuration, §2 the sensor simulation, §3 get callbacks, §4 main), the
-  same layout as the C++ reference's `main.cpp`. A B-SS registers no `Set*`
-  callback and no `DeviceCommunicationControl` handler.
+- `Program.cs` - the whole application, five numbered sections (§1
+  configuration, §2 the sensor simulation, §3 get callbacks, §4
+  DeviceCommunicationControl, §5 main), the same layout as the C++
+  reference's `main.cpp`. A B-SS registers no `Set*` callback; the
+  `DeviceCommunicationControl` handler (§4) is the one extra.
 - `tests/` - the Wire Tests, copied from the C++ reference. The one local
   change is in `tests/bss_setup.py` (`default_command()`, `launch_command()`,
   `start()`): the default `--exe` is this build's output, and `--exe` may be a
@@ -92,7 +94,7 @@ that belongs in the stack submodule, not this example.
 ## Run
 
 ```bash
-dotnet run -c Release -- --port 47821 --deviceID 12345 [--deviceName "Chipkin Example B-SS"]   # run
+dotnet run -c Release -- --port 47821 --deviceID 12345 [--deviceName "Chipkin Example B-SS"] [--dcc-password <string>]   # run
 dotnet build -c Release                                   # compile-check (no separate typecheck step in .NET)
 ```
 
@@ -108,6 +110,11 @@ file; while it exists the simulated sensor wire is broken.
   389.
 - Implement **only** the services and objects the B-SS profile requires -
   but expose **every required property** of each object.
+  The one exception is DM-DCC-B (DeviceCommunicationControl, `Program.cs`
+  section 4), an extra every example in the series carries; README and PICS
+  mark it "not required by B-SS". `--dcc-password` is read in `Program.cs`
+  (the C# `common/` has no password helper), and so is its `--help` line,
+  printed after the shared help.
 - **This device is read-only.** There is no `RegisterCallbackSetProperty*`
   call and no `SERVICES_SUPPORTED_WRITE_PROPERTY` anywhere in `Program.cs`;
   do not add Set-side plumbing here - that belongs in a different profile
@@ -159,7 +166,7 @@ Verification is behavioural, over the wire:
 
 1. `dotnet build -c Release` with 0 warnings, 0 errors.
 2. **Wire Tests**: `python tests/run_wire_tests.py --port <free port>` ends with
-   `ALL WIRE TESTS PASSED` (36 checks). Any `[RETRY]` line is a lost UDP
+   `ALL WIRE TESTS PASSED` (67 checks). Any `[RETRY]` line is a lost UDP
    datagram that was resent - note it, do not hide it. A behavioural change
    needs a check that fails without it (README "Wire Tests", tests/README.md).
 3. Smoke: with the native library built and copied next to the output (see
