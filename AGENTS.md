@@ -9,7 +9,7 @@ Guidance for AI coding agents working in this repository. See
 A **tutorial** C#/.NET example that implements the BACnet **B-SS** (Smart
 Sensor) profile using the CAS BACnet Stack's C# P/Invoke adapter: a complete
 minimal, **read-only** BACnet/IP device (DS-RP-B, DM-DDB-B, DM-DOB-B) whose
-readings follow a sensor **Simulation**, with one Failure Mode (a broken
+readings follow a sensor **simulation**, which can fail one way (a broken
 sensor wire -> Reliability `open-loop`, Status_Flags FAULT). It is a
 **faithful port** of `BACnetProfileExample-B-SS-CPP` (branch
 `profile-functional`): a change to the device's behaviour belongs in the C++
@@ -28,7 +28,7 @@ copy-paste. Favour clarity over cleverness.
 This repository is self-contained:
 
 - `Program.cs` - the whole application, four numbered sections (§1
-  configuration, §2 the sensor Simulation, §3 get callbacks, §4 main), the
+  configuration, §2 the sensor simulation, §3 get callbacks, §4 main), the
   same layout as the C++ reference's `main.cpp`. A B-SS registers no `Set*`
   callback and no `DeviceCommunicationControl` handler.
 - `tests/` - the Wire Tests, copied from the C++ reference. The one local
@@ -114,9 +114,11 @@ file; while it exists the simulated sensor wire is broken.
   example (B-SA/B-ASC).
 - **No `LoadBACnetFunctions()` call** - unlike the C++/Node editions, the C#
   adapter's `BACnetStack_*` methods are plain `[DllImport] static extern`;
-  the runtime resolves the native library on first call. `Program.cs` treats
-  the `PrintVersion()` call at start-up as that check (wrapped in
-  `try`/`catch` for `DllNotFoundException`/`BadImageFormatException`). Do not
+  the runtime resolves the native library on first call. `Main()` first checks
+  that the library file is next to the executable (`File.Exists`), then makes
+  its first stack call (`BACnetStack_GetAPIMajorVersion()`, building
+  Firmware_Revision) in a `try`/`catch` for
+  `DllNotFoundException`/`BadImageFormatException`, before `PrintVersion()`. Do not
   add a `LoadBACnetFunctions()`-shaped call that does not exist in this
   adapter.
 - Every `BACnetStack_*` setup call's return value is checked; failures print

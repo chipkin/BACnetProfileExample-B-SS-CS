@@ -12,6 +12,44 @@ and this project adheres to
 
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
 - The stack library is now found in the submodule's `dist/` folder, where 6.1.2's `cmake --install` puts it (it was `bin/`). The CI workflow, the run-time search and the build instructions all use `dist/`.
+- **Links to the stack documentation on bacnetstack.com:** the profile and BIBB
+  pages, building the examples and presets, the new-device checklist, serving
+  property values, the property callbacks, the Network Port and the
+  `BACnetStack_Tick()` lifecycle. The README's "What is BACnet?" now points to
+  the BACnet primer.
+- **The profile example table** links each profile to its bacnetstack.com page,
+  and names the stack issues blocked examples wait on without linking them.
+- **README sections in the series order.** The intro no longer tells the port's
+  history; "How the C# binding differs" is now part of Build, and says how the
+  library load is really checked (`File.Exists`, then the first stack call in a
+  `try`/`catch`, before `PrintVersion()`). The note about the old MSBuild build
+  is gone, `PropertyBufferHelper.cs` gets one sentence, and the options table
+  says this port has no `--xml`.
+- **Shorter comments in `Program.cs`:** the property callback section explains
+  the `errorCode` argument and the stack's fallback in a few lines and links the
+  tutorial; the section headers say what each section does; the binding notes at
+  the top of the file moved to the README. History notes are gone.
+- **The start-up line** now reads `FYI: Listening for BACnet/IP on UDP port
+  <port> (Network Port 1).`, as in the other editions.
+- **Plain words instead of undefined terms** ("Simulation", "BACnet Surface",
+  "Failure Mode", "Peer", "Profile Function"); the README defines the Wire Tests.
+- **TUTORIAL.md** lists what the Network Port and `Reliability` need you to
+  serve.
+- **TODO.md** no longer has a section about an internal test tool, and names a
+  stack issue without a link the reader cannot open.
+
+### Fixed
+
+- `GetPropertyUnsignedInteger` no longer has a branch for the Network Port's
+  `APDU_Length`: the stack answers it for a BACnet/IP port and never asks.
+- `ReturnCharacterString` cuts a too-long string to `maxElementCount - 1`
+  bytes: the stack refuses a string that fills its whole buffer.
+- `Program.cs` and TUTORIAL.md said a missed `Object_Name` reads back as
+  `"undefined"` and a missed `Present_Value` as `value-not-initialized`; with
+  this stack they read back as `"Object <type>,<instance>"` and
+  `read-access-denied`.
+- TUTORIAL.md: a Debug build stops with the missing-library message naming
+  `CASBACnetStack_x64_Debug`, not with a `DllNotFoundException`.
 
 ## [1.2.1] - 2026-11-02
 
