@@ -20,8 +20,8 @@ CAS BACnet Stack through **P/Invoke**, using the stack's own C# adapter
 - **[docs/PICS.md](docs/PICS.md)** - the Protocol Implementation Conformance
   Statement: every object, every property, and who answers it.
 
-> **Versions:** this document describes **example v1.2.1**, built and verified
-> against **CAS BACnet Stack 6.0.23** (`6.x` @ `1e7dffe2b`, loaded as the
+> **Versions:** this document describes **example v1.3.0**, built and verified
+> against **CAS BACnet Stack 6.3.0** (`6.x` @ `343774c8d`, loaded as the
 > native library its CMake `windows-x64-dll` preset builds, through the
 > stack's own `adapters/csharp/`), at
 > **Protocol_Revision 30**, with the vendored C# `common/` helper at **v1.2.0**
@@ -386,8 +386,8 @@ dotnet run -c Release -- --port 47821 --deviceID 12345
 Expected output:
 
 ```
-BACnet B-SS (Smart Sensor) Example - C# v1.2.1
-CAS BACnet Stack version: 6.0.23.0
+BACnet B-SS (Smart Sensor) Example - C# v1.3.0
+CAS BACnet Stack version: 6.3.0.0
 Common helper (common/) version: 1.2.0
 FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 FYI: Device 389001 ("Chipkin Example B-SS") ready. Vendor ID 389. Press 'h' for help.
