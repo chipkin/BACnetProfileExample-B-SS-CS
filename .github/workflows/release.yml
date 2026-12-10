@@ -6,7 +6,7 @@
 # Unlike the C++/Node siblings, this build has TWO stages: (1) build the native CAS BACnet
 # Stack shared library from the stack submodule's C++ source with the stack's CMake, its
 # only build (the windows-x64-dll preset on Windows, linux-x64-release-shared on Linux,
-# then `cmake --install` into the submodule's bin/ - see README.md "Build the native CAS
+# then `cmake --install` into the submodule's dist/ - see README.md "Build the native CAS
 # BACnet Stack library"), then (2) `dotnet build -c Release` this project and copy that
 # native library next to its output so the P/Invoke adapter can find it at run time. The
 # C# adapter is compiled in place from submodules/cas-bacnet-stack/adapters/csharp/.
@@ -66,6 +66,9 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.CAS_STACK_PAT || github.token }}
+          # Don't leave the token in .git/config: the job then builds and runs
+          # the pull request's code, which could read it.
+          persist-credentials: false
 
       - name: Stack commit (recorded in metrics.json)
         id: stack
@@ -88,7 +91,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "windows-x64-dll build failed" }
           cmake --install build-windows-x64-dll --config Release
           if ($LASTEXITCODE -ne 0) { throw "windows-x64-dll install failed" }
-          Get-ChildItem bin\CASBACnetStack_x64_Release.dll
+          Get-ChildItem dist\CASBACnetStack_x64_Release.dll
 
       - name: Build the native CAS BACnet Stack library (Linux - CMake preset linux-x64-release-shared)
         if: runner.os == 'Linux'
@@ -100,7 +103,7 @@ jobs:
           cmake --preset linux-x64-release-shared
           cmake --build --preset linux-x64-release-shared
           cmake --install build-linux-x64-release-shared
-          ls -la bin/libCASBACnetStack_x64_Release.so
+          ls -la dist/libCASBACnetStack_x64_Release.so
 
       - name: dotnet build (Release)
         shell: bash
@@ -108,7 +111,7 @@ jobs:
 
       - name: Copy the native library next to the .NET output
         shell: bash
-        run: cp "submodules/cas-bacnet-stack/bin/${{ matrix.nativelib }}" "${{ matrix.outdir }}/${{ matrix.nativelib }}"
+        run: cp "submodules/cas-bacnet-stack/dist/${{ matrix.nativelib }}" "${{ matrix.outdir }}/${{ matrix.nativelib }}"
 
       - name: Smoke test + metrics (starts, binds, stays up; measures time to 'ready')
         shell: bash
@@ -154,8 +157,8 @@ jobs:
           cat "${{ matrix.metrics }}"
           { echo '### metrics (${{ matrix.os }})'; echo '```json'; cat "${{ matrix.metrics }}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-      # The Wire Tests: a Python client (the Peer) discovers the sensor, reads it following
-      # the sensor Simulation, and drives its Failure Modes (tests/README.md). Python 3
+      # The Wire Tests: a Python client discovers the sensor, reads it following
+      # the sensor Simulation, and drives its failure cases (tests/README.md). Python 3
       # standard library only.
       - name: Wire Tests
         if: runner.os == 'Linux'

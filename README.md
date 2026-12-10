@@ -3,31 +3,25 @@
 A minimal, copy-paste-friendly example showing how to implement the BACnet
 **B-SS (Smart Sensor)** device profile in C# / .NET, using the
 [CAS BACnet Stack](https://store.chipkin.com/services/stacks/bacnet-stack). It
-listens on **BACnet/IP (UDP 47808)**, answers **ReadProperty**, and is
-discoverable via **Who-Is / I-Am**. Its readings follow a sensor
-**Simulation** (labelled below), and it reports a broken sensor the BACnet way.
+listens on **BACnet/IP (UDP 47808)**, answers **ReadProperty** requests, and
+is discoverable via **Who-Is / I-Am**. Its three sensor readings change over time
+the way real ones do, and a broken sensor shows up as a **fault** a client can
+read. The sensors themselves are [simulated](#the-sensor-simulation);
+everything BACnet does with their readings is real.
 
-This is a faithful C# port of the reworked
-[BACnetProfileExample-B-SS-CPP](https://github.com/chipkin/BACnetProfileExample-B-SS-CPP)
-(v1.4.0): the same Device, objects, properties, Simulation, Failure Modes,
-test-only hook and command-line options, proven by the same
-[Wire Tests](#wire-tests), which cannot tell the two apart on the wire.
-
-This is the **first C# example** in the BACnet profile example series. There
-is no prior C# example repo to copy structurally - this one was built from the
-C++ edition's device model and the Node edition's documentation skeleton, with
-a binding mechanism new to the series: native **P/Invoke** against the
-stack's own generated C# adapter, compiled in place from the submodule
-(`submodules/cas-bacnet-stack/adapters/csharp/`), not an embedded C++ link or a
-Node N-API addon.
+It is the C# edition of
+[BACnetProfileExample-B-SS-CPP](https://github.com/chipkin/BACnetProfileExample-B-SS-CPP):
+the same device, checked by the same [Wire Tests](#wire-tests). It calls the
+CAS BACnet Stack through **P/Invoke**, using the stack's own C# adapter
+(see [How the C# binding differs](#how-the-c-binding-differs-from-the-c-and-nodejs-editions)).
 
 - **[TUTORIAL.md](TUTORIAL.md)** - how to extend this example and how to review
   it for conformance. Read it when you start turning this into your own device.
 - **[docs/PICS.md](docs/PICS.md)** - the Protocol Implementation Conformance
   Statement: every object, every property, and who answers it.
 
-> **Versions:** this document describes **example v1.2.1**, built and verified
-> against **CAS BACnet Stack 6.0.23** (`6.x` @ `1e7dffe2b`, loaded as the
+> **Versions:** this document describes **example v1.3.0**, built and verified
+> against **CAS BACnet Stack 6.3.0** (`6.x` @ `343774c8d`, loaded as the
 > native library its CMake `windows-x64-dll` preset builds, through the
 > stack's own `adapters/csharp/`), at
 > **Protocol_Revision 30**, with the vendored C# `common/` helper at **v1.2.0**
@@ -58,6 +52,9 @@ handful that are application-specific. The result is conformant for
 **Protocol_Revision 30**. [docs/PICS.md](docs/PICS.md) lists every property
 and who answers it.
 
+More: [the B-SS profile](https://bacnetstack.com/documentation/profiles/b-ss/) on
+bacnetstack.com, and [all the profiles](https://bacnetstack.com/profiles/).
+
 ## The device this example creates
 
 ```
@@ -73,30 +70,30 @@ Device 389001  "Chipkin Example B-SS"   (Vendor 389 - Chipkin Automation Systems
 
 What a B-SS is for, in one sentence, from Annex L.4.5 of ANSI/ASHRAE 135-2024:
 *"Ability to provide values for any of its BACnet objects upon request."* A
-controller or workstation (the **Peer** - any BACnet client, or the Python
-client in [`tests/`](tests/README.md)) reads the sensor and gets what it is
-measuring **now**:
+controller or workstation (any BACnet client, or the Python client in
+[`tests/`](tests/README.md)) reads the sensor and gets what it is measuring
+**now**:
 
-1. The Peer finds the sensor with **Who-Is** and reads its `Object_List`.
+1. The client finds the sensor with **Who-Is** and reads its `Object_List`.
 2. It reads Analog Input 1 `Present_Value` - say `22.0` - and again a few
    seconds later - `23.5`. The reading follows the (simulated) room temperature,
    0.5 C a second. Binary Input 1 and Multi-State Input 1 change too.
-3. **Failure Mode - a broken sensor.** When the sensor wire breaks, Analog
+3. **When it fails - a broken sensor.** When the sensor wire breaks, Analog
    Input 1 `Reliability` reads `open-loop` (4) and the **FAULT** bit of
    `Status_Flags` is TRUE (clause 12.2.7 derives FAULT from Reliability). The
    reading stops changing. Repair the wire and `Reliability` returns to
    `no-fault-detected`, FAULT clears, and the reading moves again.
-4. **Failure Mode - a request it cannot serve.** Reading an object or property
+4. **When it fails - a request it cannot serve.** Reading an object or property
    the sensor does not have, or an array element past the end, gets the error
    clause 15.5.1.3.1 names (`unknown-object`, `unknown-property`,
    `invalid-array-index`); a WriteProperty gets a **Reject**
    `unrecognized-service`, because a B-SS is read-only.
 
-### The sensor Simulation
+### The sensor simulation
 
 A real smart sensor samples a thermistor, a contact and a selector switch. This
-example has none of them, so it **simulates** them - non-BACnet scaffolding,
-outside the BACnet Surface, in section 2 of [`Program.cs`](Program.cs)
+example has none of them, so it **simulates** them - scaffolding that is not
+BACnet code, in section 2 of [`Program.cs`](Program.cs)
 (`SensorSimulationTick()`, called beside `BACnetStack_Tick()`). Once a second:
 
 - the **temperature** (Analog Input 1) moves 0.5 C, ramping up to 26.0 and back
@@ -106,7 +103,8 @@ outside the BACnet Surface, in section 2 of [`Program.cs`](Program.cs)
 
 The **broken wire** is a test-only hook, not a feature: if the environment
 variable `CAS_EXAMPLE_TEST_SENSOR_FAULT_FILE` names a file, the wire counts as
-broken for as long as that file exists. The Wire Tests create and delete it.
+broken for as long as that file exists. The [Wire Tests](#wire-tests) create and
+delete it.
 Nothing on the network can break the sensor.
 
 To port the example to hardware, replace `SensorSimulationTick()` with your own
@@ -115,16 +113,26 @@ slow I/O), and set `Reliability` from your hardware's own diagnostics.
 
 ## What this example supports
 
-The example implements exactly the capabilities below - and nothing more,
-which is the point of a profile example.
+The example implements the capabilities below: what the B-SS profile requires,
+plus one extra, marked as such, that the profile does not require.
 
 ### BIBBs (BACnet Interoperability Building Blocks)
 
+The first three are what the B-SS profile requires. DS-RP-B is the profile's
+defining BIBB; DM-DDB-B and DM-DOB-B make the device discoverable.
+
 | BIBB | Description | Supported |
 |------|-------------|:---------:|
-| DS-RP-B | Data Sharing - ReadProperty - B | ✅ |
-| DM-DDB-B | Device Management - Dynamic Device Binding - B | ✅ |
-| DM-DOB-B | Device Management - Dynamic Object Binding - B | ✅ |
+| [DS-RP-B](https://bacnetstack.com/documentation/bibbs/ds-rp-b/) | Data Sharing - ReadProperty - B | ✅ |
+| [DM-DDB-B](https://bacnetstack.com/documentation/bibbs/dm-ddb-b/) | Device Management - Dynamic Device Binding - B | ✅ |
+| [DM-DOB-B](https://bacnetstack.com/documentation/bibbs/dm-dob-b/) | Device Management - Dynamic Object Binding - B | ✅ |
+| [DM-DCC-B](https://bacnetstack.com/documentation/bibbs/dm-dcc-b/) | Device Management - DeviceCommunicationControl - B (extra, not required by B-SS) | ✅ |
+
+The extra, DM-DCC-B, lets a management station tell the device to stop and
+resume initiating messages
+([DeviceCommunicationControl](https://bacnetstack.com/documentation/using-the-stack/device-communication-control/)).
+A B-SS does not have to support it. Section 4 of [`Program.cs`](Program.cs) is
+all of it, so you can drop it if your device does not want it.
 
 ### Services (executed / B-side)
 
@@ -133,6 +141,7 @@ which is the point of a profile example.
 | ReadProperty | Responds to property reads (DS-RP-B). |
 | Who-Is / I-Am | Answers Who-Is with I-Am, and broadcasts an I-Am on start-up (DM-DDB-B). |
 | Who-Has / I-Have | Answers Who-Has with I-Have (DM-DOB-B). |
+| DeviceCommunicationControl | Stops/resumes initiating messages, with an optional password (DM-DCC-B, extra). |
 
 ### Object types
 
@@ -167,21 +176,22 @@ sales@chipkin.com.
 
 This is a **self-contained** project. It ships:
 
-- `Program.cs` - the example device (section 2 is the sensor Simulation).
+- `Program.cs` - the example device (section 2 is the sensor simulation).
 - `common/` - the shared C# helper (UDP, callbacks, CLI, keys) vendored in.
-- `tests/` - the Wire Tests ([tests/README.md](tests/README.md)), copied from
-  the C++ edition; `wiretest/` - the series' shared Wiretest Harness 0.7.0,
-  vendored verbatim.
 - `BACnetProfileExampleBSSCS.csproj` - the .NET build (`net8.0`), the same on
   Windows and Linux.
 - `docs/PICS.md` - the conformance statement.
-- `TODO.md` - known gaps and what is not implemented on purpose.
 - `docs/objects.json` - the input to the objects-and-properties generator.
+- `TODO.md` - known gaps and what is not implemented on purpose.
+- `tests/` - the [Wire Tests](#wire-tests), and `wiretest/`, the shared Python
+  harness they are written against (vendored, like `common/`).
 - `submodules/cas-bacnet-stack/` - the **CAS BACnet Stack as a git submodule**
   (private; requires a license - see above). Its `adapters/csharp/` is
   included directly into this project (`<Compile Include>` in the .csproj,
   no NuGet package); its `source/` and CMake build produce the separate
-  native shared library this example loads at run time.
+  native shared library this example loads at run time. The adapter's
+  `PropertyBufferHelper.cs` packs client requests, which a B-SS never sends,
+  so it is compiled in but unused.
 
 ## Prerequisites
 
@@ -191,8 +201,15 @@ This is a **self-contained** project. It ships:
 - Git (to fetch the stack submodule).
 - **To build the native library** (see below): **CMake 3.25 or later** (4.2
   or later for the stack's Visual Studio 2026 presets) - the stack's only
-  build. On Windows, Visual Studio 2026 (or 2022) Build Tools with the C++
-  workload; on Linux, a C++17 toolchain (g++/clang++) and Ninja.
+  build.
+
+### Windows
+
+- Visual Studio 2026 (or 2022) Build Tools with the C++ workload.
+
+### Linux
+
+- A C++17 toolchain (g++/clang++) and Ninja.
 
 ## Build
 
@@ -212,13 +229,20 @@ the submodule's `adapters/csharp/`) - it does
 P/Invoke. That is a separate step (below), because it is a native C++ build,
 not a .NET one.
 
+More: [Building the examples](https://bacnetstack.com/documentation/getting-started/building-the-examples/)
+and [stack presets](https://bacnetstack.com/documentation/configuration/presets/)
+on bacnetstack.com. This example uses a library built with the stack's default
+options. For a smaller library, the `STACK_OPTION_PROFILE_B_SS` preset turns on
+the services this example uses; choose its object types (Analog, Binary and
+Multi-State Input, Network Port) yourself.
+
 ### Build the native CAS BACnet Stack library
 
 The C# adapter's P/Invoke declarations resolve
 `CASBACnetStack_x64_Release.dll` (Windows) / `libCASBACnetStack_x64_Release.so`
 (Linux) from the process's own directory (or the system library search path)
 at run time - there is no bundled copy and no NuGet package. **Build it yourself
-from the stack submodule**: it lands in `submodules/cas-bacnet-stack/bin/`, and
+from the stack submodule**: it lands in `submodules/cas-bacnet-stack/dist/`, and
 `dotnet build` copies it from there into this project's build output.
 
 **The stack library is never committed to this repository and never released.**
@@ -271,7 +295,7 @@ in the submodule; its README's "Building and testing" and AGENTS.md
 "Building" list the presets). Each preset builds into
 `submodules/cas-bacnet-stack/build-<preset>/` (ignored by the stack's own
 `.gitignore`), and `cmake --install build-<preset>` copies the library into
-the submodule's `bin/`, under exactly the name the adapter loads. It is a
+the submodule's `dist/`, under exactly the name the adapter loads. It is a
 customer-interface build (no test-tool exports; `CASBACNET_LIBRARY_TESTTOOL`
 is off by default). Run the commands from the submodule's folder, because
 `cmake --preset` reads `CMakePresets.json` from the current directory.
@@ -284,10 +308,10 @@ Visual Studio 2022). PowerShell or a Developer Prompt:
 cd submodules\cas-bacnet-stack
 cmake --preset windows-x64-dll
 cmake --build --preset windows-x64-dll-release
-cmake --install build-windows-x64-dll --config Release   # -> bin\CASBACnetStack_x64_Release.dll
+cmake --install build-windows-x64-dll --config Release   # -> dist\CASBACnetStack_x64_Release.dll
 cd ..\..
 
-dotnet build -c Release   # copies submodules\cas-bacnet-stack\bin\CASBACnetStack_x64_Release.dll next to the .exe
+dotnet build -c Release   # copies submodules\cas-bacnet-stack\dist\CASBACnetStack_x64_Release.dll next to the .exe
 ```
 
 The install step copies the DLL only: its import library has the stack's
@@ -299,23 +323,18 @@ static-library name and stays in the build tree.
 cd submodules/cas-bacnet-stack
 cmake --preset linux-x64-release-shared
 cmake --build --preset linux-x64-release-shared
-cmake --install build-linux-x64-release-shared   # -> bin/libCASBACnetStack_x64_Release.so
+cmake --install build-linux-x64-release-shared   # -> dist/libCASBACnetStack_x64_Release.so
 cd ../..
 
 dotnet build -c Release   # copies it next to the executable
 ```
 
 The `.csproj` copies the DLL (or `libCASBACnetStack_x64_Release.so`) from the
-submodule's `bin/` into the build output whenever it exists there, so build the
+submodule's `dist/` into the build output whenever it exists there, so build the
 native library first and `dotnet build` second. Either way it lands in the
 same directory as `BACnetProfileExampleBSSCS.dll`/`.exe`
 (`bin/Release/net8.0/`, gitignored) - the .NET native-library resolver looks
 there first.
-
-(Before stack `6.x` @ `29b83de6` this README built the DLL with MSBuild from
-the stack's `projects/msvs/` Visual Studio project and the `.so` with a
-hand-written `g++ -shared` line. The stack has since removed `projects/msvs/`
-and `projects/linux/`; CMake is its only build.)
 
 ### Why only a Release build
 
@@ -325,19 +344,36 @@ The stack's C# adapter selects the native library filename with `#if DEBUG` /
 Release configuration (`windows-x64-dll-release`, `linux-x64-release-shared`),
 and the stack ships exactly one Windows DLL, x64 Release - and this `.csproj`
 copies only the `_Release` library. So build and run this example in
-**Release**; a Debug build starts but fails to load the native library the
-first time it calls into the stack (see
+**Release**; a Debug build looks for `CASBACnetStack_x64_Debug` instead, does
+not find it, and exits with the missing-library message (see
 [Troubleshooting](TUTORIAL.md#troubleshooting)).
 
-### Why `PropertyBufferHelper.cs` is here but unused
+### How the C# binding differs from the C++ and Node.js editions
 
-The `.csproj` includes all three of the adapter's files for parity with its
-expected set (see `submodules/cas-bacnet-stack/adapters/csharp/selftest/PropertyBufferHelperSelfTest.csproj`
-for the precedent), but `PropertyBufferHelper.cs` packs buffer-shaped `Send*`
-calls (ReadProperty/WriteProperty/CreateObject **as a client**) that this
-read-only B-SS example never makes - a Smart Sensor only ever *answers*
-ReadProperty, it never *initiates* one. It compiles in unused; that is a
-documented, deliberate choice, not an oversight.
+The object model and callback shapes are the same as in the other editions.
+What differs is how C# reaches the stack: P/Invoke into a native library,
+instead of the stack compiled into the executable (C++) or an N-API addon
+(Node.js). See `common/CHANGELOG.md` for the full list; the highlights:
+
+- **No `LoadBACnetFunctions()`.** The C# adapter's `BACnetStack_*` methods are
+  plain `[DllImport] static extern` declarations; the .NET runtime resolves
+  the native library the first time one is called, not up front. So
+  `Main()` checks first that the library file is next to the executable
+  (`File.Exists`), then makes its first stack call,
+  `BACnetStack_GetAPIMajorVersion()`, in a `try`/`catch` for
+  `DllNotFoundException` and `BadImageFormatException`. Either failure prints
+  the missing-library message and exits 1, before `PrintVersion()` and
+  before a socket is bound.
+- **Raw pointers, not managed buffers.** Every `Get*Property` callback takes
+  `byte*`/`uint*`/`float*` out-parameters matching the native C ABI directly -
+  this project is `unsafe` throughout (`<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`).
+- **A separately built native library.** There is no "compile the stack into
+  the executable" mode for C# and no addon build step in a package install.
+  You build the native shared library once, explicitly (see above), and it has
+  to be found next to the executable at run time.
+- **Delegates must be rooted** in `static readonly` fields so the CLR cannot
+  collect them while native code may still call back into their marshalling
+  thunks - see the comments in `common/CASExampleHelper.cs` and `Program.cs`.
 
 ## Run
 
@@ -350,10 +386,10 @@ dotnet run -c Release -- --port 47821 --deviceID 12345
 Expected output:
 
 ```
-BACnet B-SS (Smart Sensor) Example - C# v1.2.1
-CAS BACnet Stack version: 6.0.23.0
+BACnet B-SS (Smart Sensor) Example - C# v1.3.0
+CAS BACnet Stack version: 6.3.0.0
 Common helper (common/) version: 1.2.0
-FYI: listening on <your-ip>:47808 (broadcast <your-subnet-broadcast>)
+FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 FYI: Device 389001 ("Chipkin Example B-SS") ready. Vendor ID 389. Press 'h' for help.
 ```
 
@@ -367,8 +403,11 @@ through your firewall. To use a different port, pass `--port`.
 | `--port <n>` | `47808` | UDP port to listen on (BACnet/IP). |
 | `--deviceID <n>` | `389001` | The device's BACnet instance number (BACnet requires this to be configurable). |
 | `--deviceName <text>` | `Chipkin Example B-SS` | The Device object's `Object_Name`, 1..255 bytes, no control characters. It must be unique across the BACnet internetwork, so give every unit its own (BACnet requires it to be configurable, like the instance). An invalid value prints a warning and keeps the default. |
+| `--dcc-password <string>` | `""` (none) | The password DeviceCommunicationControl requires. Empty accepts any request. It crosses the wire in plaintext: a guard against accidents, not security. |
 | `--help`, `-h` | - | Show usage and exit. |
 | `--version` | - | Print the example and stack versions, then exit. |
+
+The C++ edition's `--xml` option (XML output) is not in this port.
 
 ### Interactive commands
 
@@ -383,7 +422,7 @@ means), these keys are available:
 | up arrow | Nudge the simulated Analog Input 1 (`Bronze`) reading up by 1.1. |
 | down arrow | Nudge the simulated Analog Input 1 (`Bronze`) reading down by 1.1. |
 
-The up/down keys move the simulated temperature; the Simulation carries on
+The up/down keys move the simulated temperature; the simulation carries on
 ramping from the new value, and a client re-reading it sees the change. Ctrl+C
 also shuts the device down cleanly. With stdin redirected (a pipe, as the Wire
 Tests run it) the arrows do not exist, but a `q` written to stdin still quits.
@@ -412,14 +451,19 @@ Use a BACnet client such as the
    readable.
 5. **Confirm the profile boundary** - a **WriteProperty** to any object is
    rejected. That is correct: a B-SS Smart Sensor is read-only.
+6. **DeviceCommunicationControl** (the extra) `disable-initiation` -> accepted;
+   the device still answers reads. (The plain `disable` is answered
+   `service-request-denied` at Protocol_Revision >= 20 - a deprecation the
+   stack applies, not a quirk of this example.)
 
 For a property-by-property review against the conformance statement, see
 [TUTORIAL.md](TUTORIAL.md).
 
 ## Wire Tests
 
-The checks above, automated: a Python BACnet client (the Peer) drives the running
-example over BACnet/IP from outside it. Python 3 standard library only. The
+The **Wire Tests** are the checks above, automated: Python scripts that start the
+example and act as a BACnet client, talking to it over BACnet/IP (UDP) from
+outside, as a real controller would. Python 3 standard library only. The
 scripts are the C++ edition's `tests/`, with one addition in
 `tests/bss_setup.py`: `--exe` may be a whole command line (split with `shlex`),
 so the example can also be started as `dotnet <dll>`. `configuration_test.py`
@@ -430,8 +474,9 @@ port reads (it has no `--xml`).
 |---|---|
 | `discovery_test.py` | Who-Is, the Device's `Object_List`, then for every object its `Property_List` and a ReadProperty of every property it lists - every read comes back as a value. |
 | `configuration_test.py` | The Device's identity is configurable at start-up: with `--deviceID 389901 --deviceName "Chipkin Example B-SS Unit 2"`, Who-Is, ReadProperty `Object_Name` and Who-Has by name all see the configured instance and name (and 389001 is gone); without them, the defaults; an empty or 256-byte name keeps the default with a warning, a 255-byte one is kept whole. `--help` lists exactly the options the example reads. |
-| `sensing_test.py` | **The Profile Function.** Reads the three sensors again and again for 12 s; the readings follow the Simulation (0.5 C steps, a toggle every 3 s, states in order). Fails against a sensor that serves constants. |
-| `failure_modes_test.py` | **The Failure Modes.** Breaks the simulated sensor wire: `Reliability` `open-loop`, `Status_Flags` FAULT, a frozen reading; repairs it: all clear, the reading moves. Then the errors for an unknown object / property / array index, and the Reject for a WriteProperty. |
+| `sensing_test.py` | **What a B-SS is for.** Reads the three sensors again and again for 12 s; the readings follow the simulation (0.5 C steps, a toggle every 3 s, states in order). Fails against a sensor that serves constants. |
+| `failure_modes_test.py` | **When it fails.** Breaks the simulated sensor wire: `Reliability` `open-loop`, `Status_Flags` FAULT, a frozen reading; repairs it: all clear, the reading moves. Then the errors for an unknown object / property / array index, and the Reject for a WriteProperty. |
+| `dcc_test.py` | **The extra, DM-DCC-B.** Started with `--dcc-password`: a wrong or missing password is refused with `password-failure`, the deprecated `disable` with `service-request-denied`; `disable-initiation` and `enable` with the right password are accepted, and the sensor keeps answering reads and Who-Is. Started without it, no password is needed. |
 
 Run them all (after `dotnet build -c Release`, with the native library in the
 build output):
@@ -447,91 +492,68 @@ Windows only** (54/54 checks at 1.2.0, no `[RETRY]` lines); the
 port has not been run on Linux locally. CI (`.github/workflows/release.yml`) runs
 them on Linux after the smoke test.
 
-## How the C# binding differs from the C++/Node editions
-
-If you have read either sibling example, the object model and callback shapes
-are identical - this section is only about what is mechanically different
-because C# talks to the stack through P/Invoke instead of an embedded link or
-an N-API addon. See `common/CHANGELOG.md` for the full list; the highlights:
-
-- **No `LoadBACnetFunctions()`.** The C# adapter's `BACnetStack_*` methods are
-  plain `[DllImport] static extern` declarations; the .NET runtime resolves
-  the native library the first time one is called, not up front. `Program.cs`
-  treats that first call (inside `PrintVersion()`) as the load check.
-- **Raw pointers, not managed buffers.** Every `Get*Property` callback takes
-  `byte*`/`uint*`/`float*` out-parameters matching the native C ABI directly -
-  this project is `unsafe` throughout (`<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`).
-- **A separately built native library.** There is no "compile the stack into
-  the executable" mode for C# (unlike the C++ edition's default SOURCE link
-  mode) and no addon build step baked into the package install (unlike Node's
-  `npm install`). You build the native shared library once, explicitly (see
-  above), and it has to be found next to the executable at run time.
-- **Delegates must be rooted** in `static readonly` fields so the CLR cannot
-  collect them while native code may still call back into their marshalling
-  thunks - see the comments in `common/CASExampleHelper.cs` and `Program.cs`.
-
 ## The BACnet profile example series
 
-<!-- PROFILE-TABLE:BEGIN (generated from cas-bacnet-stack-examples/docs/profile-table.md - do not edit here) -->
-There is one example repository per standardized device profile in ASHRAE 135-2024 Annex L. An example marked ⛔ is blocked: the stack cannot yet perform that profile's function through its customer interface, and the example's README says what it does today. Pick the profile your device claims, then the language you build in. "Ask" means the example hasn't been built yet for that language - [contact Chipkin](https://store.chipkin.com/contact-us) if you need one.
+<!-- PROFILE-TABLE:BEGIN (the same table is in every example repository: change them all together) -->
+There is one example repository per standardized device profile in ASHRAE 135-2024 Annex L. An example marked ⛔ is blocked: the stack cannot yet perform that profile's function through its public API, and the example's README says what it does today. Pick the profile your device claims, then the language you build in. "Ask" means the example hasn't been built yet for that language - [contact Chipkin](https://store.chipkin.com/contact-us) if you need one.
 
 ### Controllers (Annex L.4)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-SS** Smart Sensor | [B-SS-CPP](https://github.com/chipkin/BACnetProfileExample-B-SS-CPP) | [B-SS-Node](https://github.com/chipkin/BACnetProfileExample-B-SS-Node) | [B-SS-CS](https://github.com/chipkin/BACnetProfileExample-B-SS-CS) | [B-SS-Rust](https://github.com/chipkin/BACnetProfileExample-B-SS-Rust) | [B-SS-Python](https://github.com/chipkin/BACnetProfileExample-B-SS-Python) | [B-SS-Go](https://github.com/chipkin/BACnetProfileExample-B-SS-Go) |
-| **B-SA** Smart Actuator | [B-SA-CPP](https://github.com/chipkin/BACnetProfileExample-B-SA-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-ASC** Application Specific Controller | [B-ASC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ASC-CPP) | [B-ASC-Node](https://github.com/chipkin/BACnetProfileExample-B-ASC-Node) | Ask | Ask | Ask | Ask |
-| **B-AAC** Advanced Application Controller | [B-AAC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AAC-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-BC** Building Controller | [B-BC-CPP](https://github.com/chipkin/BACnetProfileExample-B-BC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-SS**](https://bacnetstack.com/documentation/profiles/b-ss/) Smart Sensor | [B-SS-CPP](https://github.com/chipkin/BACnetProfileExample-B-SS-CPP) | [B-SS-Node](https://github.com/chipkin/BACnetProfileExample-B-SS-Node) | [B-SS-CS](https://github.com/chipkin/BACnetProfileExample-B-SS-CS) | [B-SS-Rust](https://github.com/chipkin/BACnetProfileExample-B-SS-Rust) | [B-SS-Python](https://github.com/chipkin/BACnetProfileExample-B-SS-Python) | [B-SS-Go](https://github.com/chipkin/BACnetProfileExample-B-SS-Go) |
+| [**B-SA**](https://bacnetstack.com/documentation/profiles/b-sa/) Smart Actuator | [B-SA-CPP](https://github.com/chipkin/BACnetProfileExample-B-SA-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ASC**](https://bacnetstack.com/documentation/profiles/b-asc/) Application Specific Controller | [B-ASC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ASC-CPP) | [B-ASC-Node](https://github.com/chipkin/BACnetProfileExample-B-ASC-Node) | Ask | Ask | Ask | Ask |
+| [**B-AAC**](https://bacnetstack.com/documentation/profiles/b-aac/) Advanced Application Controller | [B-AAC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AAC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-BC**](https://bacnetstack.com/documentation/profiles/b-bc/) Building Controller | [B-BC-CPP](https://github.com/chipkin/BACnetProfileExample-B-BC-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Life safety controllers (Annex L.5)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-LSC** Life Safety Controller | [B-LSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-LSC-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-ALSC** Advanced Life Safety Controller | [B-ALSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ALSC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-LSC**](https://bacnetstack.com/documentation/profiles/b-lsc/) Life Safety Controller | [B-LSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-LSC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ALSC**](https://bacnetstack.com/documentation/profiles/b-alsc/) Advanced Life Safety Controller | [B-ALSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ALSC-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Access control controllers (Annex L.6)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-ACC** Access Control Controller | [B-ACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACC-CPP) ⛔ blocked on [stack #2150](https://github.com/chipkin/cas-bacnet-stack/issues/2150), [#2044](https://github.com/chipkin/cas-bacnet-stack/issues/2044) | Ask | Ask | Ask | Ask | Ask |
-| **B-AACC** Advanced Access Control Controller | [B-AACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AACC-CPP) ⛔ blocked on [stack #2150](https://github.com/chipkin/cas-bacnet-stack/issues/2150), [#2044](https://github.com/chipkin/cas-bacnet-stack/issues/2044) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ACC**](https://bacnetstack.com/documentation/profiles/b-acc/) Access Control Controller | [B-ACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACC-CPP) ⛔ blocked on stack #2150, #2044 | Ask | Ask | Ask | Ask | Ask |
+| [**B-AACC**](https://bacnetstack.com/documentation/profiles/b-aacc/) Advanced Access Control Controller | [B-AACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AACC-CPP) ⛔ blocked on stack #2150, #2044 | Ask | Ask | Ask | Ask | Ask |
 
 ### Lighting controllers (Annex L.11)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-LD** Lighting Device | [B-LD-CPP](https://github.com/chipkin/BACnetProfileExample-B-LD-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-LS** Lighting Supervisor | [B-LS-CPP](https://github.com/chipkin/BACnetProfileExample-B-LS-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-LD**](https://bacnetstack.com/documentation/profiles/b-ld/) Lighting Device | [B-LD-CPP](https://github.com/chipkin/BACnetProfileExample-B-LD-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-LS**](https://bacnetstack.com/documentation/profiles/b-ls/) Lighting Supervisor | [B-LS-CPP](https://github.com/chipkin/BACnetProfileExample-B-LS-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Elevator controllers (Annex L.13)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-EM** Elevator Monitor | [B-EM-CPP](https://github.com/chipkin/BACnetProfileExample-B-EM-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-EC** Elevator Controller | [B-EC-CPP](https://github.com/chipkin/BACnetProfileExample-B-EC-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-AEC** Advanced Elevator Controller | [B-AEC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AEC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-EM**](https://bacnetstack.com/documentation/profiles/b-em/) Elevator Monitor | [B-EM-CPP](https://github.com/chipkin/BACnetProfileExample-B-EM-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-EC**](https://bacnetstack.com/documentation/profiles/b-ec/) Elevator Controller | [B-EC-CPP](https://github.com/chipkin/BACnetProfileExample-B-EC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-AEC**](https://bacnetstack.com/documentation/profiles/b-aec/) Advanced Elevator Controller | [B-AEC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AEC-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Authentication and authorization (Annex L.14)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-AS** Authorization Server | [B-AS-CPP](https://github.com/chipkin/BACnetProfileExample-B-AS-CPP) ⛔ blocked on [stack #2043](https://github.com/chipkin/cas-bacnet-stack/issues/2043) | Ask | Ask | Ask | Ask | Ask |
+| [**B-AS**](https://bacnetstack.com/documentation/profiles/b-as/) Authorization Server | [B-AS-CPP](https://github.com/chipkin/BACnetProfileExample-B-AS-CPP) ⛔ blocked on stack #2043 | Ask | Ask | Ask | Ask | Ask |
 
 ### Miscellaneous (Annex L.7, combinable with any one family)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-BBMD** Broadcast Management Device | [B-BBMD-CPP](https://github.com/chipkin/BACnetProfileExample-B-BBMD-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-ACDC** Access Control Door Controller | [B-ACDC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACDC-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-ACCR** Access Control Credential Reader | [B-ACCR-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACCR-CPP) ⛔ blocked on [stack #3934](https://github.com/chipkin/cas-bacnet-stack/issues/3934) | Ask | Ask | Ask | Ask | Ask |
-| **B-RTR** Router | [B-RTR-CPP](https://github.com/chipkin/BACnetProfileExample-B-RTR-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-GW** Gateway | [B-GW-CPP](https://github.com/chipkin/BACnetProfileExample-B-GW-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-DAP** Device Address Proxy | [B-DAP-CPP](https://github.com/chipkin/BACnetProfileExample-B-DAP-CPP) ⛔ blocked on [stack #2032](https://github.com/chipkin/cas-bacnet-stack/issues/2032) | Ask | Ask | Ask | Ask | Ask |
-| **B-SCHUB** BACnet/SC Hub | [B-SCHUB-CPP](https://github.com/chipkin/BACnetProfileExample-B-SCHUB-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-GENERAL** General device (Annex L.8) | *(satisfied by every example above)* | — | — | — | — | — |
+| [**B-BBMD**](https://bacnetstack.com/documentation/profiles/b-bbmd/) Broadcast Management Device | [B-BBMD-CPP](https://github.com/chipkin/BACnetProfileExample-B-BBMD-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ACDC**](https://bacnetstack.com/documentation/profiles/b-acdc/) Access Control Door Controller | [B-ACDC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACDC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ACCR**](https://bacnetstack.com/documentation/profiles/b-accr/) Access Control Credential Reader | [B-ACCR-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACCR-CPP) ⛔ blocked on stack #3934 | Ask | Ask | Ask | Ask | Ask |
+| [**B-RTR**](https://bacnetstack.com/documentation/profiles/b-rtr/) Router | [B-RTR-CPP](https://github.com/chipkin/BACnetProfileExample-B-RTR-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-GW**](https://bacnetstack.com/documentation/profiles/b-gw/) Gateway | [B-GW-CPP](https://github.com/chipkin/BACnetProfileExample-B-GW-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-DAP**](https://bacnetstack.com/documentation/profiles/b-dap/) Device Address Proxy | [B-DAP-CPP](https://github.com/chipkin/BACnetProfileExample-B-DAP-CPP) ⛔ blocked on stack #2032 | Ask | Ask | Ask | Ask | Ask |
+| [**B-SCHUB**](https://bacnetstack.com/documentation/profiles/b-schub/) BACnet/SC Hub | [B-SCHUB-CPP](https://github.com/chipkin/BACnetProfileExample-B-SCHUB-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-GENERAL**](https://bacnetstack.com/documentation/profiles/b-general/) General device (Annex L.8) | *(satisfied by every example above)* | — | — | — | — | — |
 
 ### Operator interfaces and workstations (Annex L.1–L.3, L.9–L.10, L.12)
 
@@ -539,25 +561,25 @@ Client-side profiles.
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-OD** Operator Display | [B-OD-CPP](https://github.com/chipkin/BACnetProfileExample-B-OD-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-OWS** Operator Workstation | planned | — | — | — | — | — |
-| **B-AWS** Advanced Operator Workstation | planned | — | — | — | — | — |
-| **B-XAWS** Extended Advanced Operator Workstation | planned | — | — | — | — | — |
-| **B-LSAP** Life Safety Annunciator Panel | planned | — | — | — | — | — |
-| **B-LSWS** Life Safety Workstation | planned | — | — | — | — | — |
-| **B-ALSWS** Advanced Life Safety Workstation | planned | — | — | — | — | — |
-| **B-ACSD** Access Control Security Display | planned | — | — | — | — | — |
-| **B-ACWS** Access Control Workstation | planned | — | — | — | — | — |
-| **B-AACWS** Advanced Access Control Workstation | planned | — | — | — | — | — |
-| **B-LOD** Lighting Operator Display | planned | — | — | — | — | — |
-| **B-ALWS** Advanced Lighting Workstation | planned | — | — | — | — | — |
-| **B-LCS** Lighting Control Station | planned | — | — | — | — | — |
-| **B-ALCS** Advanced Lighting Control Station | planned | — | — | — | — | — |
-| **B-ED** Elevator Display | planned | — | — | — | — | — |
-| **B-EWS** Elevator Workstation | planned | — | — | — | — | — |
-| **B-AEWS** Advanced Elevator Workstation | planned | — | — | — | — | — |
+| [**B-OD**](https://bacnetstack.com/documentation/profiles/b-od/) Operator Display | [B-OD-CPP](https://github.com/chipkin/BACnetProfileExample-B-OD-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-OWS**](https://bacnetstack.com/documentation/profiles/b-ows/) Operator Workstation | planned | — | — | — | — | — |
+| [**B-AWS**](https://bacnetstack.com/documentation/profiles/b-aws/) Advanced Operator Workstation | planned | — | — | — | — | — |
+| [**B-XAWS**](https://bacnetstack.com/documentation/profiles/b-xaws/) Extended Advanced Operator Workstation | planned | — | — | — | — | — |
+| [**B-LSAP**](https://bacnetstack.com/documentation/profiles/b-lsap/) Life Safety Annunciator Panel | planned | — | — | — | — | — |
+| [**B-LSWS**](https://bacnetstack.com/documentation/profiles/b-lsws/) Life Safety Workstation | planned | — | — | — | — | — |
+| [**B-ALSWS**](https://bacnetstack.com/documentation/profiles/b-alsws/) Advanced Life Safety Workstation | planned | — | — | — | — | — |
+| [**B-ACSD**](https://bacnetstack.com/documentation/profiles/b-acsd/) Access Control Security Display | planned | — | — | — | — | — |
+| [**B-ACWS**](https://bacnetstack.com/documentation/profiles/b-acws/) Access Control Workstation | planned | — | — | — | — | — |
+| [**B-AACWS**](https://bacnetstack.com/documentation/profiles/b-aacws/) Advanced Access Control Workstation | planned | — | — | — | — | — |
+| [**B-LOD**](https://bacnetstack.com/documentation/profiles/b-lod/) Lighting Operator Display | planned | — | — | — | — | — |
+| [**B-ALWS**](https://bacnetstack.com/documentation/profiles/b-alws/) Advanced Lighting Workstation | planned | — | — | — | — | — |
+| [**B-LCS**](https://bacnetstack.com/documentation/profiles/b-lcs/) Lighting Control Station | planned | — | — | — | — | — |
+| [**B-ALCS**](https://bacnetstack.com/documentation/profiles/b-alcs/) Advanced Lighting Control Station | planned | — | — | — | — | — |
+| [**B-ED**](https://bacnetstack.com/documentation/profiles/b-ed/) Elevator Display | planned | — | — | — | — | — |
+| [**B-EWS**](https://bacnetstack.com/documentation/profiles/b-ews/) Elevator Workstation | planned | — | — | — | — | — |
+| [**B-AEWS**](https://bacnetstack.com/documentation/profiles/b-aews/) Advanced Elevator Workstation | planned | — | — | — | — | — |
 
-⛔ = Blocked Example (blocked on the named stack gap). "Ask" = not yet built for that language; contact Chipkin if you need it. Profile definitions: ANSI/ASHRAE 135-2024 Annex L. BIBB definitions: Annex K. Get the stack: <https://store.chipkin.com/services/stacks/bacnet-stack>.
+⛔ = Blocked Example (blocked on the named stack gap). "Ask" = not yet built for that language; contact Chipkin if you need it. Profile definitions: ANSI/ASHRAE 135-2024 Annex L, and each profile's page on <https://bacnetstack.com/profiles/>. BIBB definitions: Annex K. Get the stack: <https://store.chipkin.com/services/stacks/bacnet-stack>.
 <!-- PROFILE-TABLE:END -->
 
 ## References
@@ -565,13 +587,14 @@ Client-side profiles.
 - **ANSI/ASHRAE Standard 135** (BACnet) - the protocol standard. Object model
   (Clause 12), services (Clause 15), BACnet/IP (Annex J), device profiles
   (Annex L). Purchase / preview via the [ASHRAE store](https://www.ashrae.org/technical-resources/standards-and-guidelines).
-- **What is BACnet?** - Chipkin's introduction:
-  <https://docs.chipkin.com/protocols/bacnet/>.
-- **CAS BACnet Stack** - product page and documentation:
+- **What is BACnet?** - the BACnet primer:
+  <https://bacnetstack.com/documentation/getting-started/bacnet-primer/>.
+- **CAS BACnet Stack documentation** - <https://bacnetstack.com/documentation/>.
+- **CAS BACnet Stack** - product page:
   <https://store.chipkin.com/services/stacks/bacnet-stack>.
 - **CAS BACnet Explorer** - client for testing this device:
   <https://store.chipkin.com/products/tools/cas-bacnet-explorer>.
 - **Shared helper used by this example** - [`common/README.md`](common/README.md).
 
 See also [TUTORIAL.md](TUTORIAL.md), [docs/PICS.md](docs/PICS.md),
-[CHANGELOG.md](CHANGELOG.md), [TODO.md](TODO.md) (known gaps), and [AGENTS.md](AGENTS.md).
+[CHANGELOG.md](CHANGELOG.md) and [TODO.md](TODO.md) (known gaps).
