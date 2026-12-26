@@ -30,6 +30,7 @@ import wiretest  # noqa: E402  (the vendored harness at the repository root)
 
 # Match Program.cs (the C# port of BACnetProfileExample-B-SS-CPP's main.cpp).
 DEVICE_INSTANCE = 389001
+DEFAULT_PASSWORD = "example"   # Program.cs
 ANALOG_INPUT = (wiretest.OBJECT_TYPE_ANALOG_INPUT, 1)             # "Bronze"
 BINARY_INPUT = (wiretest.OBJECT_TYPE_BINARY_INPUT, 1)             # "Emerald"
 MULTI_STATE_INPUT = (wiretest.OBJECT_TYPE_MULTI_STATE_INPUT, 1)   # "Hot Pink"
@@ -87,7 +88,8 @@ def launch_command(exe):
 def start(exe, arguments, label, environment=None):
     """wiretest.start() for a `--exe` that may be a command line (launch_command)."""
     command = launch_command(exe)
-    return wiretest.start(command[0], command[1:] + list(arguments), label, environment)
+    # --address 127.0.0.1: the start-up I-Am is a broadcast, and a test has no business on your network.
+    return wiretest.start(command[0], command[1:] + ["--address", "127.0.0.1"] + list(arguments), label, environment)
 
 
 def parser(description):

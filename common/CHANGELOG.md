@@ -3,6 +3,18 @@
 All notable changes to the vendored C# `common/` helpers. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0] - 2026-12-25
+
+For examples that use the package `Chipkin.CASBACnetStack`.
+
+### Removed
+
+- `SimpleUDP.cs`, `CASBACnetStackExampleConstants.cs`, and everything about sockets, callbacks and the I-Am: the package does it.
+
+### Added
+
+- `--address` and `--dcc-password` in the help, and `ParseTextArg()` to read them.
+
 ## [1.2.0] - unreleased
 
 The C++ `common/` 3.5.0 `--deviceName` option, for the C# edition.
